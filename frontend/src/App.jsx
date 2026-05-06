@@ -8,7 +8,7 @@ import { Send, Mic, MicOff, Settings, Volume2, Power } from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
 import { useWebSocket } from './hooks/useWebSocket'
-import { useVoice } from './hooks/useVoice'
+import { useVoice, speakText } from './hooks/useVoice'
 import useJarvisStore from './store/jarvisStore'
 
 import VoiceOrb from './components/VoiceOrb'
@@ -97,12 +97,9 @@ function BootScreen({ onComplete }) {
 }
 
 // ── Command Input ──────────────────────────────────────────────────────────────
-function CommandInput({ onSend }) {
+function CommandInput({ onSend, voice }) {
   const [value, setValue] = useState('')
-  const { isListening, startListening, stopListening, isSupported } = useVoice((transcript) => {
-    setValue(transcript)
-    setTimeout(() => onSend(transcript), 100)
-  })
+  const { isListening, startListening, stopListening, isSupported } = voice
 
   const handleSend = () => {
     if (!value.trim()) return
@@ -164,19 +161,16 @@ function CommandInput({ onSend }) {
 // ── Main App ───────────────────────────────────────────────────────────────────
 export default function App() {
   const [booted, setBooted] = useState(false)
+  const { addMessage, setProcessing, connected, isListening: storeListening } = useJarvisStore()
+
   const { sendCommand } = useWebSocket()
-  const { addMessage, setProcessing, connected, isListening } = useJarvisStore()
 
   const handleCommand = useCallback(async (text) => {
     if (!text.trim()) return
-
-    // Add user message to log
     addMessage({ role: 'user', content: text })
     setProcessing(true)
 
-    const sent = sendCommand(text)
-    if (!sent) {
-      // Fallback to REST API
+    if (!sendCommand(text)) {
       try {
         const res = await fetch('/api/command', {
           method: 'POST',
@@ -184,15 +178,29 @@ export default function App() {
           body: JSON.stringify({ text, source: 'text' }),
         })
         const data = await res.json()
-        addMessage({ role: 'assistant', content: data.response || 'Done.' })
+        const reply = data.response || 'Done.'
+        addMessage({ role: 'assistant', content: reply })
+        speakText(reply) // Use direct export to break circular dependency
       } catch (e) {
-        addMessage({ role: 'system', content: 'Backend offline. Start the server with start_all.bat' })
-        toast.error('Backend not reachable')
+        addMessage({ role: 'system', content: 'Backend offline.' })
       } finally {
         setProcessing(false)
       }
     }
-  }, [sendCommand, addMessage, setProcessing])
+  }, [addMessage, setProcessing, sendCommand])
+
+  const { isListening, startListening, stopListening, isSupported, speak } = useVoice(handleCommand)
+
+  // Speak incoming assistant messages from WebSocket
+  const lastMsgRef = useRef(null)
+  const messages = useJarvisStore(s => s.messages)
+  useEffect(() => {
+    const last = messages[messages.length - 1]
+    if (last?.role === 'assistant' && last !== lastMsgRef.current) {
+      lastMsgRef.current = last
+      speak(last.content)
+    }
+  }, [messages, speak])
 
   return (
     <>
@@ -274,7 +282,7 @@ export default function App() {
                 display: 'flex', justifyContent: 'center', alignItems: 'center',
                 padding: '16px 0 10px', flexShrink: 0,
               }}>
-                <VoiceOrb onActivate={() => {}} />
+                <VoiceOrb onActivate={isListening ? stopListening : startListening} />
               </div>
               {/* Chat log */}
               <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -287,7 +295,10 @@ export default function App() {
               background: 'var(--bg-panel)', borderTop: '1px solid var(--border)',
               borderRadius: '0 0 var(--radius-lg) var(--radius-lg)',
             }}>
-              <CommandInput onSend={handleCommand} />
+              <CommandInput 
+                onSend={handleCommand} 
+                voice={{ isListening, startListening, stopListening, isSupported }}
+              />
             </div>
           </div>
 

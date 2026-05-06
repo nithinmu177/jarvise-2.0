@@ -7,7 +7,7 @@ import useJarvisStore from '../store/jarvisStore'
 const WS_URL = 'ws://localhost:8000/api/ws'
 const RECONNECT_DELAY = 3000
 
-export function useWebSocket() {
+export function useWebSocket(onResponse) {
   const wsRef = useRef(null)
   const reconnectRef = useRef(null)
   const {
@@ -46,6 +46,7 @@ export function useWebSocket() {
         case 'response':
           addMessage({ role: 'assistant', content: data.text })
           setProcessing(false)
+          if (onResponse) onResponse(data.text)
           break
 
         case 'pong':
