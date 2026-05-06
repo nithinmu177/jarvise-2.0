@@ -33,13 +33,13 @@ function BootScreen({ onComplete }) {
     const interval = setInterval(() => {
       setProgress((p) => {
         const next = p + 2
-        if (next >= 100) { clearInterval(interval); setTimeout(onComplete, 600); }
+        if (next >= 100) { clearInterval(interval); }
         return Math.min(next, 100)
       })
     }, 40)
     const lineTimer = setInterval(() => setLineIdx((i) => Math.min(i + 1, lines.length - 1)), 400)
     return () => { clearInterval(interval); clearInterval(lineTimer) }
-  }, [onComplete])
+  }, [])
 
   return (
     <motion.div
@@ -74,22 +74,44 @@ function BootScreen({ onComplete }) {
           ADVANCED AI ASSISTANT · V2.0
         </div>
 
-        {/* Progress bar */}
-        <div style={{ marginTop: 48, width: 360 }}>
-          <div style={{ height: 2, background: 'var(--border)', borderRadius: 1, overflow: 'hidden' }}>
-            <motion.div
-              animate={{ width: `${progress}%` }}
-              style={{ height: '100%', background: 'var(--cyan)', boxShadow: '0 0 12px var(--cyan)' }}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)' }}>
-              {lines[lineIdx]}
-            </span>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--cyan)' }}>
-              {progress}%
-            </span>
-          </div>
+        {/* Progress bar or Start Button */}
+        <div style={{ marginTop: 48, width: 360, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          {progress < 100 ? (
+            <>
+              <div style={{ height: 2, width: '100%', background: 'var(--border)', borderRadius: 1, overflow: 'hidden' }}>
+                <motion.div
+                  animate={{ width: `${progress}%` }}
+                  style={{ height: '100%', background: 'var(--cyan)', boxShadow: '0 0 12px var(--cyan)' }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginTop: 8 }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)' }}>
+                  {lines[lineIdx]}
+                </span>
+                <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--cyan)' }}>
+                  {progress}%
+                </span>
+              </div>
+            </>
+          ) : (
+            <motion.button
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              whileHover={{ scale: 1.05, boxShadow: '0 0 20px rgba(0,212,255,0.4)' }}
+              whileTap={{ scale: 0.95 }}
+              onClick={onComplete}
+              style={{
+                background: 'transparent', border: '1px solid var(--cyan)',
+                color: 'var(--cyan)', padding: '12px 40px', borderRadius: 4,
+                fontFamily: 'var(--font-display)', fontSize: 14, letterSpacing: '0.2em',
+                cursor: 'pointer', textTransform: 'uppercase',
+                boxShadow: '0 0 10px rgba(0,212,255,0.2)',
+                transition: 'all 0.3s',
+              }}
+            >
+              Initialize System
+            </motion.button>
+          )}
         </div>
       </motion.div>
     </motion.div>
@@ -201,6 +223,18 @@ export default function App() {
       speak(last.content)
     }
   }, [messages, speak])
+
+  // Auto-activate voice on boot & after speaking
+  const { isSpeaking } = useJarvisStore()
+  useEffect(() => {
+    if (booted && isSupported && !isListening && !isSpeaking) {
+      // Delay slightly to avoid catching the end of the previous speech or system sounds
+      const timer = setTimeout(() => {
+        startListening()
+      }, 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [booted, isSupported, isListening, isSpeaking, startListening])
 
   return (
     <>
