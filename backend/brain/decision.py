@@ -18,8 +18,13 @@ class DecisionEngine:
         if self.has_openai:
             try:
                 from openai import AsyncOpenAI
-                self._llm_client = AsyncOpenAI(api_key=openai_key)
-                log.info("[Decision] OpenAI client ready.")
+                from config import settings as _s
+                kwargs = {"api_key": openai_key}
+                if _s.OPENAI_BASE_URL:
+                    kwargs["base_url"] = _s.OPENAI_BASE_URL
+                    log.info(f"[Decision] Using custom base URL: {_s.OPENAI_BASE_URL}")
+                self._llm_client = AsyncOpenAI(**kwargs)
+                log.info("[Decision] OpenAI/OpenRouter client ready.")
             except ImportError:
                 log.warning("[Decision] openai not installed.")
 
