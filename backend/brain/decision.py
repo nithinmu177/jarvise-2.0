@@ -29,7 +29,17 @@ class DecisionEngine:
                 log.warning("[Decision] openai not installed.")
 
     async def think(self, prompt: str, context: list, mode: str = "chat") -> str:
-        system_prompt = self._system_prompt(mode)
+        # Detect user emotion via webcam for "Human Intelligence"
+        emotion = "neutral"
+        try:
+            import asyncio
+            from modules.face_auth import get_face_auth
+            # Run blocking CPU task in a separate thread to avoid hanging the server
+            emotion = await asyncio.to_thread(get_face_auth().analyze_emotion)
+        except Exception as e:
+            log.warning(f"[Decision] Emotion analysis skipped: {e}")
+
+        system_prompt = self._system_prompt(mode, emotion)
         messages = [{"role": "system", "content": system_prompt}] + context + [
             {"role": "user", "content": prompt}
         ]
@@ -70,12 +80,23 @@ class DecisionEngine:
             "Running in limited local mode."
         )
 
-    def _system_prompt(self, mode: str) -> str:
+    def _system_prompt(self, mode: str, emotion: str = "neutral") -> str:
         if mode == "code":
             return "You are Jarvies, an expert coding AI. Write clean, commented code."
+        
+        emotion_guide = {
+            "happy": "The user is happy. Be enthusiastic and cheerful.",
+            "sad": "The user seems sad. Be empathetic, supportive, and gentle.",
+            "angry": "The user is angry. Be calm, professional, and de-escalating.",
+            "fear": "The user is anxious. Be reassuring and steady.",
+            "neutral": "The user is neutral. Be professional and efficient."
+        }
+        
         return (
-            "You are Jarvies 2.0, an advanced AI assistant like Jarvis from Iron Man. "
-            "Be helpful, concise, and slightly formal. Keep voice replies under 3 sentences."
+            "You are Jarvies 2.0, an advanced AI assistant with Human Emotion Intelligence. "
+            f"USER EMOTION DETECTED: {emotion}. {emotion_guide.get(emotion, '')} "
+            "IMPORTANT: Be extremely concise, fast, and direct. "
+            "Keep replies as short as possible. No fluff or long intros."
         )
 
     def is_safe(self, action: str, params: Dict) -> bool:

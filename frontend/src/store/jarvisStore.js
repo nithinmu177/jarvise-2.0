@@ -41,7 +41,9 @@ const useJarvisStore = create((set, get) => ({
 
   // ── Input ─────────────────────────────────────────────
   inputText: '',
+  interimTranscript: '',
   setInputText: (t) => set({ inputText: t }),
+  setInterimTranscript: (t) => set({ interimTranscript: t }),
 
   // ── Loading ───────────────────────────────────────────
   isProcessing: false,

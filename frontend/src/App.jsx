@@ -122,6 +122,7 @@ function BootScreen({ onComplete }) {
 function CommandInput({ onSend, voice }) {
   const [value, setValue] = useState('')
   const { isListening, startListening, stopListening, isSupported } = voice
+  const { interimTranscript } = useJarvisStore()
 
   const handleSend = () => {
     if (!value.trim()) return
@@ -157,11 +158,11 @@ function CommandInput({ onSend, voice }) {
       {/* Text input */}
       <input
         className="input"
-        value={value}
+        value={isListening ? (interimTranscript || value) : value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && handleSend()}
         placeholder={isListening ? 'Listening...' : 'Type a command or speak...'}
-        style={{ flex: 1 }}
+        style={{ flex: 1, color: isListening ? 'var(--green)' : 'inherit' }}
         id="command-input"
       />
 
@@ -211,7 +212,13 @@ export default function App() {
     }
   }, [addMessage, setProcessing, sendCommand])
 
-  const { isListening, startListening, stopListening, isSupported, speak } = useVoice(handleCommand)
+  const { isListening, startListening, stopListening, isSupported, speak: originalSpeak, stopSpeaking } = useVoice(handleCommand)
+
+  // Custom speak that ensures microphone is off before starting
+  const speak = useCallback((text) => {
+    stopListening()
+    originalSpeak(text)
+  }, [stopListening, originalSpeak])
 
   // Speak incoming assistant messages from WebSocket
   const lastMsgRef = useRef(null)
@@ -227,11 +234,16 @@ export default function App() {
   // Auto-activate voice on boot & after speaking
   const { isSpeaking } = useJarvisStore()
   useEffect(() => {
+    // ONLY stop speaking if the user MANUALLY clicks the mic (isListening changes to true while isSpeaking)
+    // We don't want the auto-listen logic to accidentally stop speaking.
+    
     if (booted && isSupported && !isListening && !isSpeaking) {
-      // Delay slightly to avoid catching the end of the previous speech or system sounds
       const timer = setTimeout(() => {
-        startListening()
-      }, 1000)
+        // Double check state inside timeout
+        if (!useJarvisStore.getState().isSpeaking) {
+          startListening()
+        }
+      }, 1500) // Increased delay to ensure speech is fully done
       return () => clearTimeout(timer)
     }
   }, [booted, isSupported, isListening, isSpeaking, startListening])
@@ -316,7 +328,16 @@ export default function App() {
                 display: 'flex', justifyContent: 'center', alignItems: 'center',
                 padding: '16px 0 10px', flexShrink: 0,
               }}>
-                <VoiceOrb onActivate={isListening ? stopListening : startListening} />
+                <VoiceOrb onActivate={() => {
+                  if (isSpeaking) {
+                    stopSpeaking()
+                    stopListening()
+                  } else if (isListening) {
+                    stopListening()
+                  } else {
+                    startListening()
+                  }
+                }} />
               </div>
               {/* Chat log */}
               <div style={{ flex: 1, overflow: 'hidden' }}>

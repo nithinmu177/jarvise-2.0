@@ -8,8 +8,16 @@ import useJarvisStore from '../store/jarvisStore'
 // ── Browser TTS (speak any text aloud in browser) ─────────────────────────────
 export function speakText(text, onStart, onEnd) {
   if (!window.speechSynthesis || !text) return
-  // Cancel any ongoing speech
-  window.speechSynthesis.cancel()
+  
+  // Ensure we are in a clean state
+  window.speechSynthesis.pause();
+  window.speechSynthesis.cancel();
+  
+  // Fix for Chrome/Edge where speech may get stuck
+  if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.resume();
+      window.speechSynthesis.cancel();
+  }
 
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'en-US'
@@ -17,7 +25,7 @@ export function speakText(text, onStart, onEnd) {
   utter.pitch = 0.95
   utter.volume = 1.0
 
-  // Pick a natural voice if available
+  // Reload voices just in case
   const voices = window.speechSynthesis.getVoices()
   const preferred = voices.find(v =>
     v.name.includes('Google') || v.name.includes('Microsoft') || v.lang === 'en-US'
@@ -26,16 +34,22 @@ export function speakText(text, onStart, onEnd) {
 
   utter.onstart  = () => { if (onStart) onStart() }
   utter.onend    = () => { if (onEnd)   onEnd()   }
-  utter.onerror  = () => { if (onEnd)   onEnd()   }
+  utter.onerror  = (e) => { 
+    console.warn('[Voice] Synthesis error:', e)
+    if (onEnd) onEnd() 
+  }
 
-  window.speechSynthesis.speak(utter)
+  // Small timeout to let the cancel take effect
+  setTimeout(() => {
+    window.speechSynthesis.speak(utter)
+  }, 50)
 }
 
 // ── Voice Input Hook ───────────────────────────────────────────────────────────
 export function useVoice(onResult) {
   const recognitionRef = useRef(null)
   const restartRef     = useRef(false)
-  const { isListening, setListening, setSpeaking } = useJarvisStore()
+  const { isListening, setListening, setSpeaking, setInterimTranscript } = useJarvisStore()
   const [isSupported]  = useState(
     () => 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window
   )
@@ -47,7 +61,7 @@ export function useVoice(onResult) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition
     const rec = new SR()
     rec.continuous      = false
-    rec.interimResults  = false
+    rec.interimResults  = true
     rec.lang            = 'en-US'
     rec.maxAlternatives = 1
 
@@ -56,12 +70,22 @@ export function useVoice(onResult) {
     }
 
     rec.onresult = (e) => {
-      const transcript = Array.from(e.results)
-        .map(r => r[0].transcript)
-        .join(' ')
-        .trim()
-      setListening(false)
-      if (transcript && onResult) onResult(transcript)
+      let interim = ''
+      let final = ''
+
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const transcript = e.results[i][0].transcript
+        if (e.results[i].isFinal) final += transcript
+        else interim += transcript
+      }
+
+      if (interim) setInterimTranscript(interim)
+
+      if (final) {
+        setInterimTranscript('')
+        setListening(false)
+        if (onResult) onResult(final.trim())
+      }
     }
 
     rec.onspeechend = () => {
@@ -70,6 +94,7 @@ export function useVoice(onResult) {
 
     rec.onend = () => {
       setListening(false)
+      setInterimTranscript('')
       // Auto-restart if user held the button
       if (restartRef.current) {
         restartRef.current = false
@@ -128,5 +153,10 @@ export function useVoice(onResult) {
     )
   }, [setSpeaking])
 
-  return { isListening, startListening, stopListening, isSupported, speak }
+  const stopSpeaking = useCallback(() => {
+    window.speechSynthesis?.cancel()
+    setSpeaking(false)
+  }, [setSpeaking])
+
+  return { isListening, startListening, stopListening, isSupported, speak, stopSpeaking }
 }

@@ -153,6 +153,44 @@ class FaceAuth:
             if captured_path.exists():
                 captured_path.unlink()
 
+    def analyze_emotion(self) -> str:
+        """
+        Capture a frame and analyze the user's current emotion.
+        Returns the dominant emotion (e.g., 'happy', 'neutral', 'angry').
+        """
+        if not self._cv2 or not self._deepface:
+            return "neutral"
+
+        cv2 = self._cv2
+        DeepFace = self._deepface
+
+        cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            return "neutral"
+
+        ret, frame = cap.read()
+        cap.release()
+
+        if not ret:
+            return "neutral"
+
+        try:
+            # DeepFace.analyze returns a list of dictionaries (one per face)
+            results = DeepFace.analyze(
+                img_path=frame,
+                actions=['emotion'],
+                enforce_detection=False,
+                silent=True
+            )
+            if results:
+                emotion = results[0]['dominant_emotion']
+                log.info(f"[FaceAuth] Detected emotion: {emotion}")
+                return emotion
+        except Exception as e:
+            log.error(f"[FaceAuth] Emotion analysis error: {e}")
+
+        return "neutral"
+
 
 # Singleton
 _face_auth: Optional[FaceAuth] = None
