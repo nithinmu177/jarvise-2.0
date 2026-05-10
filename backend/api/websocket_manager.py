@@ -31,7 +31,11 @@ class WebSocketManager:
         dead = set()
         for ws in self.active:
             try:
-                await ws.send_text(message)
+                # Only send if the connection is still open
+                if ws.client_state.value == 1:  # 1 is OPEN
+                    await ws.send_text(message)
+                else:
+                    dead.add(ws)
             except Exception:
                 dead.add(ws)
         self.active -= dead
@@ -39,7 +43,10 @@ class WebSocketManager:
     async def send_to(self, ws: WebSocket, data: dict):
         """Send a JSON message to a specific client."""
         try:
-            await ws.send_text(json.dumps(data))
+            if ws.client_state.value == 1:
+                await ws.send_text(json.dumps(data))
+            else:
+                self.active.discard(ws)
         except Exception as e:
             log.warning(f"[WS] Send error: {e}")
             self.active.discard(ws)

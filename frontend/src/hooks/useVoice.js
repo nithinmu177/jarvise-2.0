@@ -1,162 +1,264 @@
-/**
- * useVoice.js — Browser Web Speech API hook
- * Handles: voice INPUT (microphone) + voice OUTPUT (browser TTS)
- */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useJarvisStore from '../store/jarvisStore'
 
-// ── Browser TTS (speak any text aloud in browser) ─────────────────────────────
-export function speakText(text, onStart, onEnd) {
-  if (!window.speechSynthesis || !text) return
-  
-  // Ensure we are in a clean state
-  window.speechSynthesis.pause();
-  window.speechSynthesis.cancel();
-  
-  // Fix for Chrome/Edge where speech may get stuck
-  if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.resume();
-      window.speechSynthesis.cancel();
+export function speakText(text, onEnd) {
+  if (!window.speechSynthesis || !text) {
+    onEnd?.()
+    return
   }
 
+  window.speechSynthesis.cancel()
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'en-US'
-  utter.rate = 1.05
-  utter.pitch = 0.95
-  utter.volume = 1.0
-
-  // Reload voices just in case
-  const voices = window.speechSynthesis.getVoices()
-  const preferred = voices.find(v =>
-    v.name.includes('Google') || v.name.includes('Microsoft') || v.lang === 'en-US'
-  )
-  if (preferred) utter.voice = preferred
-
-  utter.onstart  = () => { if (onStart) onStart() }
-  utter.onend    = () => { if (onEnd)   onEnd()   }
-  utter.onerror  = (e) => { 
-    console.warn('[Voice] Synthesis error:', e)
-    if (onEnd) onEnd() 
-  }
-
-  // Small timeout to let the cancel take effect
-  setTimeout(() => {
-    window.speechSynthesis.speak(utter)
-  }, 50)
+  utter.rate = 1.08
+  utter.onend = () => onEnd?.()
+  utter.onerror = () => onEnd?.()
+  window.speechSynthesis.speak(utter)
 }
 
-// ── Voice Input Hook ───────────────────────────────────────────────────────────
-export function useVoice(onResult) {
-  const recognitionRef = useRef(null)
-  const restartRef     = useRef(false)
-  const { isListening, setListening, setSpeaking, setInterimTranscript } = useJarvisStore()
-  const [isSupported]  = useState(
-    () => 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window
-  )
+function normalizeSpeech(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
-  // Build recognition instance once
+function speechErrorMessage(error) {
+  const messages = {
+    'not-allowed': 'Microphone blocked. Allow mic permission in your browser.',
+    'service-not-allowed': 'Speech service blocked. Use Chrome or Edge on localhost.',
+    'audio-capture': 'No microphone found. Check Windows input device.',
+    network: 'Speech recognition network error.',
+    'no-speech': 'No speech detected. Try again closer to the mic.',
+  }
+  return messages[error] || `Microphone error: ${error || 'unknown'}`
+}
+
+const FAST_SILENCE_MS = 180
+const RESTART_MS = 25
+const DUPLICATE_WINDOW_MS = 900
+
+export function useVoice(onResult) {
+  const {
+    isListening,
+    setListening,
+    setSpeaking,
+    setInterimTranscript,
+    setMicStatus,
+    setMicError,
+  } = useJarvisStore()
+
+  const recognitionRef = useRef(null)
+  const queueRef = useRef([])
+  const isSpeakingRef = useRef(false)
+  const shouldListenRef = useRef(false)
+  const lastSpokenRef = useRef('')
+  const lastCommandRef = useRef({ text: '', at: 0 })
+  const silenceTimerRef = useRef(null)
+  const onResultRef = useRef(onResult)
+  const [isSupported] = useState(() => 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
+
   useEffect(() => {
-    if (!isSupported) return
+    onResultRef.current = onResult
+  }, [onResult])
+
+  const stopSpeaking = useCallback(() => {
+    window.speechSynthesis?.cancel()
+    queueRef.current = []
+    isSpeakingRef.current = false
+    setSpeaking(false)
+  }, [setSpeaking])
+
+  const restartRecognition = useCallback((delay = RESTART_MS) => {
+    if (!shouldListenRef.current) return
+    window.setTimeout(() => {
+      if (!shouldListenRef.current) return
+      try {
+        recognitionRef.current?.start()
+      } catch {}
+    }, delay)
+  }, [])
+
+  const commitTranscript = useCallback((text, rec) => {
+    const captured = String(text || '').trim()
+    const normalized = normalizeSpeech(captured)
+    if (normalized.length < 3) return
+
+    const now = Date.now()
+    if (lastCommandRef.current.text === normalized && now - lastCommandRef.current.at < DUPLICATE_WINDOW_MS) {
+      return
+    }
+
+    lastCommandRef.current = { text: normalized, at: now }
+    setInterimTranscript('')
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
+    try { rec?.stop?.() } catch {}
+    onResultRef.current?.(captured)
+  }, [setInterimTranscript])
+
+  const createRecognition = useCallback(() => {
+    if (!isSupported) {
+      setMicStatus('unsupported')
+      setMicError('Voice needs Chrome or Microsoft Edge.')
+      return null
+    }
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition
     const rec = new SR()
-    rec.continuous      = false
-    rec.interimResults  = true
-    rec.lang            = 'en-US'
+    rec.continuous = true
+    rec.interimResults = true
     rec.maxAlternatives = 1
+    rec.lang = 'en-US'
 
     rec.onstart = () => {
       setListening(true)
+      setMicStatus('listening')
+      setMicError('')
     }
 
-    rec.onresult = (e) => {
+    rec.onresult = (event) => {
       let interim = ''
       let final = ''
-
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const transcript = e.results[i][0].transcript
-        if (e.results[i].isFinal) final += transcript
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript
+        if (event.results[i].isFinal) final += transcript
         else interim += transcript
       }
 
-      if (interim) setInterimTranscript(interim)
+      const heard = normalizeSpeech(`${final} ${interim}`)
+      const spoken = normalizeSpeech(lastSpokenRef.current)
+      const likelyEcho = spoken && heard && (
+        spoken.includes(heard) ||
+        heard.includes(spoken.slice(0, Math.min(spoken.length, 80)))
+      )
+
+      if ((isSpeakingRef.current || window.speechSynthesis?.speaking) && likelyEcho) {
+        setInterimTranscript('')
+        return
+      }
+
+      if ((isSpeakingRef.current || window.speechSynthesis?.speaking) && heard.length > 2) {
+        stopSpeaking()
+      }
+
+      if (interim) {
+        setInterimTranscript(interim)
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
+        silenceTimerRef.current = setTimeout(() => {
+          commitTranscript(interim, rec)
+        }, FAST_SILENCE_MS)
+      }
 
       if (final) {
-        setInterimTranscript('')
-        setListening(false)
-        if (onResult) onResult(final.trim())
+        commitTranscript(final, rec)
       }
     }
 
-    rec.onspeechend = () => {
-      rec.stop()
+    rec.onerror = (event) => {
+      const message = speechErrorMessage(event.error)
+      setMicError(message)
+      setMicStatus(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'blocked' : 'error')
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        shouldListenRef.current = false
+      }
     }
 
     rec.onend = () => {
       setListening(false)
       setInterimTranscript('')
-      // Auto-restart if user held the button
-      if (restartRef.current) {
-        restartRef.current = false
-        try { rec.start() } catch (_) {}
-      }
+      if (!shouldListenRef.current || isSpeakingRef.current || window.speechSynthesis?.speaking) return
+      restartRecognition()
     }
 
-    rec.onerror = (e) => {
-      console.warn('[Voice] Error:', e.error)
-      setListening(false)
+    return rec
+  }, [commitTranscript, isSupported, restartRecognition, setInterimTranscript, setListening, setMicError, setMicStatus, stopSpeaking])
+
+  useEffect(() => {
+    recognitionRef.current = createRecognition()
+    return () => {
+      shouldListenRef.current = false
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
+      recognitionRef.current?.abort?.()
+      recognitionRef.current?.stop?.()
     }
+  }, [createRecognition])
 
-    recognitionRef.current = rec
-
-    // Load voices (some browsers are async)
-    window.speechSynthesis?.getVoices()
-    window.speechSynthesis?.addEventListener?.('voiceschanged', () =>
-      window.speechSynthesis.getVoices()
-    )
-  }, [isSupported, onResult, setListening])
-
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
     if (!isSupported) {
-      alert('Speech recognition is not supported in this browser. Use Chrome.')
-      return
+      setMicStatus('unsupported')
+      setMicError('Voice needs Chrome or Microsoft Edge.')
+      return false
     }
-    if (isListening) return
+
+    setMicStatus('requesting')
+    setMicError('')
+
     try {
-      recognitionRef.current?.abort()
-      setTimeout(() => {
-        try {
-          recognitionRef.current?.start()
-        } catch (e) {
-          console.warn('[Voice] Delayed start error:', e)
-        }
-      }, 100)
-    } catch (e) {
-      console.warn('[Voice] Start error:', e)
+      const stream = await navigator.mediaDevices?.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+      stream?.getTracks().forEach((track) => track.stop())
+    } catch (error) {
+      setMicStatus('blocked')
+      setMicError(error?.name === 'NotFoundError'
+        ? 'No microphone found. Check Windows input device.'
+        : 'Microphone permission blocked. Click the lock icon in the address bar and allow microphone.')
+      return false
     }
-  }, [isSupported, isListening])
+
+    shouldListenRef.current = true
+    try {
+      recognitionRef.current?.abort?.()
+      recognitionRef.current = createRecognition()
+      recognitionRef.current?.start()
+      return true
+    } catch {
+      setMicStatus('listening')
+      restartRecognition()
+      return true
+    }
+  }, [createRecognition, isSupported, restartRecognition, setMicError, setMicStatus])
 
   const stopListening = useCallback(() => {
-    restartRef.current = false
-    recognitionRef.current?.stop()
+    shouldListenRef.current = false
+    recognitionRef.current?.stop?.()
     setListening(false)
-  }, [setListening])
+    setMicStatus('idle')
+  }, [setListening, setMicStatus])
 
-  // Speak a response and update speaking state
+  const processQueue = useCallback(() => {
+    if (queueRef.current.length === 0 || (isSpeakingRef.current && window.speechSynthesis?.speaking)) {
+      if (queueRef.current.length === 0) setSpeaking(false)
+      return
+    }
+
+    isSpeakingRef.current = true
+    setSpeaking(true)
+    const text = queueRef.current.shift()
+    lastSpokenRef.current = text
+    speakText(text, () => {
+      isSpeakingRef.current = false
+      if (queueRef.current.length === 0) {
+        setSpeaking(false)
+        if (shouldListenRef.current) {
+          restartRecognition(35)
+        }
+      } else {
+        setTimeout(processQueue, 50)
+      }
+    })
+  }, [restartRecognition, setSpeaking])
+
   const speak = useCallback((text) => {
     if (!text) return
-    setSpeaking(true)
-    speakText(
-      text,
-      () => setSpeaking(true),
-      () => setSpeaking(false)
-    )
-  }, [setSpeaking])
-
-  const stopSpeaking = useCallback(() => {
-    window.speechSynthesis?.cancel()
-    setSpeaking(false)
-  }, [setSpeaking])
+    queueRef.current = [String(text).trim()]
+    processQueue()
+  }, [processQueue])
 
   return { isListening, startListening, stopListening, isSupported, speak, stopSpeaking }
 }

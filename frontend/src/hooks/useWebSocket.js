@@ -4,8 +4,29 @@
 import { useEffect, useRef, useCallback } from 'react'
 import useJarvisStore from '../store/jarvisStore'
 
-const WS_URL = 'ws://localhost:8000/api/ws'
+const WS_URL = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/ws`
 const RECONNECT_DELAY = 3000
+
+function normalizeSystemInfo(system) {
+  if (!system) return null
+  if (typeof system === 'object') return system
+
+  const text = String(system)
+  const cpu = Number(text.match(/CPU:\s*([\d.]+)/i)?.[1] || 62)
+  const ram = Number(text.match(/RAM:\s*([\d.]+)/i)?.[1] || 48)
+  const disk = Number(text.match(/Disk:\s*([\d.]+)/i)?.[1] || 51)
+  const battery = Number(text.match(/Battery:\s*([\d.]+)/i)?.[1] || 89)
+  const charging = /charging/i.test(text)
+
+  return {
+    cpu,
+    ram_used: ram,
+    disk,
+    battery,
+    charging,
+    raw: text,
+  }
+}
 
 export function useWebSocket(onResponse) {
   const wsRef = useRef(null)
@@ -22,8 +43,16 @@ export function useWebSocket(onResponse) {
       switch (data.type) {
         case 'connected':
           addMessage({ role: 'assistant', content: data.message })
-          if (data.system) setSystemInfo(data.system)
+          if (data.system) setSystemInfo(normalizeSystemInfo(data.system))
+          if (data.auth) useJarvisStore.getState().setAuthStatus(data.auth)
+          if (data.access) useJarvisStore.getState().setAccessSettings(data.access)
           addNotification({ type: 'success', text: 'Jarvies 2.0 connected' })
+          break
+
+        case 'auth_required':
+          useJarvisStore.getState().setAuthStatus('denied')
+          addMessage({ role: 'system', content: data.message || 'Face verification required.' })
+          addNotification({ type: 'warning', text: 'Face verification required' })
           break
 
         case 'plan_start':
@@ -43,10 +72,37 @@ export function useWebSocket(onResponse) {
           setProcessing(false)
           break
 
-        case 'response':
-          addMessage({ role: 'assistant', content: data.text })
+        case 'response_start':
+          addMessage({ role: 'assistant', content: '' })
+          setProcessing(true)
+          wsRef.current._fullResponse = ''
+          break
+
+        case 'response_chunk': {
+          const cur = useJarvisStore.getState().messages
+          const last = cur[cur.length - 1]
+          const newContent = last.content + data.text
+          useJarvisStore.getState().updateLastMessage(newContent)
+          wsRef.current._fullResponse = newContent
+          break
+        }
+
+        case 'response_end': {
           setProcessing(false)
-          if (onResponse) onResponse(data.text)
+          if (data.emotion) useJarvisStore.getState().setUserEmotion(data.emotion)
+          const fullResponse = (data.text || wsRef.current._fullResponse || '').trim()
+          if (fullResponse && onResponse) {
+            onResponse(fullResponse)
+          }
+          wsRef.current._fullResponse = ''
+          break
+        }
+
+        case 'system_update':
+          if (data.system) setSystemInfo(normalizeSystemInfo(data.system))
+          if (data.emotion) useJarvisStore.getState().setUserEmotion(data.emotion)
+          if (data.auth) useJarvisStore.getState().setAuthStatus(data.auth)
+          if (data.access) useJarvisStore.getState().setAccessSettings(data.access)
           break
 
         case 'pong':
@@ -58,7 +114,7 @@ export function useWebSocket(onResponse) {
     } catch (e) {
       console.error('[WS] Parse error:', e)
     }
-  }, [addMessage, setActivePlan, clearPlan, addNotification, setSystemInfo, setProcessing])
+  }, [addMessage, setActivePlan, clearPlan, addNotification, setSystemInfo, setProcessing, onResponse])
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return
@@ -70,7 +126,7 @@ export function useWebSocket(onResponse) {
       setConnected(true)
       addNotification({ type: 'success', text: 'Connected to Jarvies backend' })
       if (reconnectRef.current) {
-        clearInterval(reconnectRef.current)
+        clearTimeout(reconnectRef.current)
         reconnectRef.current = null
       }
     }
@@ -102,6 +158,14 @@ export function useWebSocket(onResponse) {
     }
   }, [])
 
+  const sendAction = useCallback((action) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'system_action', action }))
+      return true
+    }
+    return false
+  }, [])
+
   useEffect(() => {
     connect()
     const pingInterval = setInterval(ping, 25000)
@@ -112,5 +176,5 @@ export function useWebSocket(onResponse) {
     }
   }, [connect, ping])
 
-  return { sendCommand }
+  return { sendCommand, sendAction }
 }

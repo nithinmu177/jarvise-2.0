@@ -1,368 +1,422 @@
-/**
- * App.jsx — Jarvies 2.0 Main Application
- * Full futuristic HUD layout with all panels
- */
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Mic, MicOff, Settings, Volume2, Power } from 'lucide-react'
+import {
+  Activity,
+  Bell,
+  Bot,
+  CalendarDays,
+  Database,
+  FileText,
+  Folder,
+  Gauge,
+  Globe,
+  Grid2X2,
+  Heart,
+  Info,
+  Monitor,
+  Play,
+  Send,
+  Settings,
+  Sparkles,
+  Terminal,
+} from 'lucide-react'
 import toast, { Toaster } from 'react-hot-toast'
 
 import { useWebSocket } from './hooks/useWebSocket'
-import { useVoice, speakText } from './hooks/useVoice'
+import { useVoice } from './hooks/useVoice'
 import useJarvisStore from './store/jarvisStore'
 
-import VoiceOrb from './components/VoiceOrb'
-import SystemStatus from './components/SystemStatus'
-import ConversationLog from './components/ConversationLog'
-import TaskList from './components/TaskList'
+import SystemOverview from './components/SystemOverview'
+import VoiceInteraction from './components/VoiceInteraction'
+import CodingAssistant from './components/CodingAssistant'
+import CenterCore from './components/CenterCore'
+import FaceRecognition from './components/FaceRecognition'
+import ProjectTracking from './components/ProjectTracking'
 import Notifications from './components/Notifications'
+import SettingsView from './components/SettingsView'
 
-// ── Boot Screen ────────────────────────────────────────────────────────────────
 function BootScreen({ onComplete }) {
   const [progress, setProgress] = useState(0)
   const lines = [
-    'INITIALIZING JARVIES 2.0...',
-    'LOADING NEURAL MODULES...',
-    'CONNECTING AI BRAIN...',
-    'VOICE ENGINE READY...',
-    'SYSTEMS NOMINAL...',
+    'INITIALIZING JARVIS PROTOCOL...',
+    'NEURAL LINK STABILIZED.',
+    'NITIN IDENTITY DETECTED.',
+    'HUD DEPLOYED.',
+    'WELCOME BACK, NITIN.',
   ]
   const [lineIdx, setLineIdx] = useState(0)
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const progressTimer = setInterval(() => {
       setProgress((p) => {
-        const next = p + 2
-        if (next >= 100) { clearInterval(interval); }
+        const next = p + 4
+        if (next >= 100) clearInterval(progressTimer)
         return Math.min(next, 100)
       })
-    }, 40)
-    const lineTimer = setInterval(() => setLineIdx((i) => Math.min(i + 1, lines.length - 1)), 400)
-    return () => { clearInterval(interval); clearInterval(lineTimer) }
+    }, 45)
+    const lineTimer = setInterval(() => setLineIdx((i) => Math.min(i + 1, lines.length - 1)), 520)
+    return () => {
+      clearInterval(progressTimer)
+      clearInterval(lineTimer)
+    }
   }, [])
 
+  useEffect(() => {
+    if (progress !== 100) return undefined
+    const enterTimer = setTimeout(onComplete, 450)
+    return () => clearTimeout(enterTimer)
+  }, [onComplete, progress])
+
   return (
-    <motion.div
-      exit={{ opacity: 0, scale: 1.05 }}
-      transition={{ duration: 0.5 }}
-      style={{
-        position: 'fixed', inset: 0, background: 'var(--bg-primary)',
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        zIndex: 100,
-      }}
-    >
-      <div className="grid-bg" /><div className="vignette" />
-
-      <motion.div
-        initial={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.5 }}
-        style={{ textAlign: 'center', zIndex: 1 }}
-      >
-        {/* Logo */}
-        <motion.div
-          animate={{ textShadow: ['0 0 20px #00d4ff', '0 0 40px #00d4ff', '0 0 20px #00d4ff'] }}
-          transition={{ repeat: Infinity, duration: 2 }}
-          style={{
-            fontFamily: 'var(--font-display)', fontSize: 64, fontWeight: 900,
-            color: 'var(--cyan)', letterSpacing: '0.1em', lineHeight: 1,
-          }}
-        >
-          JARVIES
-        </motion.div>
-        <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, color: 'var(--text-secondary)', letterSpacing: '0.4em', marginTop: 8 }}>
-          ADVANCED AI ASSISTANT · V2.0
+    <motion.div className="boot-screen" exit={{ opacity: 0 }}>
+      <div className="grid-bg" />
+      <div className="scan-line" />
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="boot-card">
+        <h1>JARVIS</h1>
+        <div className="boot-progress">
+          <motion.div animate={{ width: `${progress}%` }} />
         </div>
-
-        {/* Progress bar or Start Button */}
-        <div style={{ marginTop: 48, width: 360, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          {progress < 100 ? (
-            <>
-              <div style={{ height: 2, width: '100%', background: 'var(--border)', borderRadius: 1, overflow: 'hidden' }}>
-                <motion.div
-                  animate={{ width: `${progress}%` }}
-                  style={{ height: '100%', background: 'var(--cyan)', boxShadow: '0 0 12px var(--cyan)' }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', marginTop: 8 }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)' }}>
-                  {lines[lineIdx]}
-                </span>
-                <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--cyan)' }}>
-                  {progress}%
-                </span>
-              </div>
-            </>
-          ) : (
-            <motion.button
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              whileHover={{ scale: 1.05, boxShadow: '0 0 20px rgba(0,212,255,0.4)' }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onComplete}
-              style={{
-                background: 'transparent', border: '1px solid var(--cyan)',
-                color: 'var(--cyan)', padding: '12px 40px', borderRadius: 4,
-                fontFamily: 'var(--font-display)', fontSize: 14, letterSpacing: '0.2em',
-                cursor: 'pointer', textTransform: 'uppercase',
-                boxShadow: '0 0 10px rgba(0,212,255,0.2)',
-                transition: 'all 0.3s',
-              }}
-            >
-              Initialize System
-            </motion.button>
-          )}
-        </div>
+        <span>{lines[lineIdx]}</span>
+        {progress === 100 && <span>ENTERING SYSTEM...</span>}
       </motion.div>
     </motion.div>
   )
 }
 
-// ── Command Input ──────────────────────────────────────────────────────────────
-function CommandInput({ onSend, voice }) {
-  const [value, setValue] = useState('')
-  const { isListening, startListening, stopListening, isSupported } = voice
-  const { interimTranscript } = useJarvisStore()
-
-  const handleSend = () => {
-    if (!value.trim()) return
-    onSend(value.trim())
-    setValue('')
-  }
-
-  return (
-    <div style={{
-      display: 'flex', gap: 10, padding: '14px 16px',
-      borderTop: '1px solid var(--border)',
-      background: 'rgba(0,5,15,0.6)', backdropFilter: 'blur(10px)',
-    }}>
-      {/* Voice button */}
-      {isSupported && (
-        <motion.button
-          whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-          onClick={isListening ? stopListening : startListening}
-          style={{
-            width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
-            background: isListening ? 'rgba(0,255,136,0.15)' : 'transparent',
-            border: `1px solid ${isListening ? 'var(--green)' : 'var(--border-bright)'}`,
-            color: isListening ? 'var(--green)' : 'var(--cyan)',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: isListening ? '0 0 12px var(--green)' : 'none',
-            transition: 'all 0.2s',
-          }}
-        >
-          {isListening ? <MicOff size={16} /> : <Mic size={16} />}
-        </motion.button>
-      )}
-
-      {/* Text input */}
-      <input
-        className="input"
-        value={isListening ? (interimTranscript || value) : value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-        placeholder={isListening ? 'Listening...' : 'Type a command or speak...'}
-        style={{ flex: 1, color: isListening ? 'var(--green)' : 'inherit' }}
-        id="command-input"
-      />
-
-      {/* Send button */}
-      <motion.button
-        whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-        onClick={handleSend}
-        className="btn btn-primary"
-        style={{ flexShrink: 0, padding: '0 18px', height: 44 }}
-        id="send-btn"
-      >
-        <Send size={14} />
-        SEND
-      </motion.button>
-    </div>
-  )
-}
-
-// ── Main App ───────────────────────────────────────────────────────────────────
 export default function App() {
   const [booted, setBooted] = useState(false)
-  const { addMessage, setProcessing, connected, isListening: storeListening } = useJarvisStore()
+  const [activeNav, setActiveNav] = useState('Dashboard')
+  const [now, setNow] = useState(new Date())
+  const speakRef = useRef(null)
 
-  const { sendCommand } = useWebSocket()
+  const {
+    addMessage,
+    addNotification,
+    setProcessing,
+    setUserEmotion,
+    isAwake,
+    setAwake,
+    authStatus,
+    accessSettings,
+    inputText,
+    setInputText,
+  } = useJarvisStore()
+
+  const onVoiceResponse = useCallback(() => {}, [])
+  const { sendCommand, sendAction } = useWebSocket(onVoiceResponse)
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
 
   const handleCommand = useCallback(async (text) => {
-    if (!text.trim()) return
-    addMessage({ role: 'user', content: text })
+    const clean = text.trim()
+    if (!clean) return
+    const lower = clean.toLowerCase()
+
+    if (accessSettings.trusted_user_only && accessSettings.face_recognition && authStatus !== 'verified') {
+      addMessage({ role: 'system', content: 'Face verification required. Jarvis is locked to Nitin.' })
+      addNotification({ type: 'warning', text: 'Verify your face first' })
+      setProcessing(false)
+      return
+    }
+
+    if (!isAwake && (lower.includes('wake up') || lower.includes('jarvis'))) {
+      setAwake(true)
+      const reply = "Yes Nitin, I'm here. All systems are active."
+      addMessage({ role: 'assistant', content: reply })
+      addNotification({ type: 'success', text: 'Voice activation accepted' })
+      return
+    }
+
+    addMessage({ role: 'user', content: clean })
     setProcessing(true)
 
-    if (!sendCommand(text)) {
+    if (!sendCommand(clean)) {
       try {
         const res = await fetch('/api/command', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, source: 'text' }),
+          body: JSON.stringify({ text: clean, source: 'text' }),
         })
         const data = await res.json()
+        if (data.emotion) setUserEmotion(data.emotion)
         const reply = data.response || 'Done.'
         addMessage({ role: 'assistant', content: reply })
-        speakText(reply) // Use direct export to break circular dependency
-      } catch (e) {
-        addMessage({ role: 'system', content: 'Backend offline.' })
+      } catch {
+        const offlineReply = 'Backend connection is offline, but the HUD is active.'
+        addMessage({ role: 'system', content: offlineReply })
+        addNotification({ type: 'warning', text: 'Backend connection offline' })
       } finally {
         setProcessing(false)
       }
     }
-  }, [addMessage, setProcessing, sendCommand])
+  }, [addMessage, addNotification, setProcessing, setUserEmotion, sendCommand, isAwake, setAwake, authStatus, accessSettings])
 
-  const { isListening, startListening, stopListening, isSupported, speak: originalSpeak, stopSpeaking } = useVoice(handleCommand)
-
-  // Custom speak that ensures microphone is off before starting
-  const speak = useCallback((text) => {
-    stopListening()
-    originalSpeak(text)
-  }, [stopListening, originalSpeak])
-
-  // Speak incoming assistant messages from WebSocket
-  const lastMsgRef = useRef(null)
-  const messages = useJarvisStore(s => s.messages)
-  useEffect(() => {
-    const last = messages[messages.length - 1]
-    if (last?.role === 'assistant' && last !== lastMsgRef.current) {
-      lastMsgRef.current = last
-      speak(last.content)
+  const { isListening, startListening, stopListening, speak: originalSpeak } = useVoice(handleCommand)
+  const toggleListening = useCallback(() => {
+    if (!accessSettings.voice_recognition) {
+      addMessage({ role: 'system', content: 'Voice recognition is disabled in Settings.' })
+      addNotification({ type: 'warning', text: 'Voice recognition disabled' })
+      return
     }
-  }, [messages, speak])
+    if (isListening) stopListening()
+    else startListening()
+  }, [isListening, startListening, stopListening, accessSettings.voice_recognition, addMessage, addNotification])
 
-  // Auto-activate voice on boot & after speaking
-  const { isSpeaking } = useJarvisStore()
   useEffect(() => {
-    // ONLY stop speaking if the user MANUALLY clicks the mic (isListening changes to true while isSpeaking)
-    // We don't want the auto-listen logic to accidentally stop speaking.
-    
-    if (booted && isSupported && !isListening && !isSpeaking) {
-      const timer = setTimeout(() => {
-        // Double check state inside timeout
-        if (!useJarvisStore.getState().isSpeaking) {
-          startListening()
-        }
-      }, 1500) // Increased delay to ensure speech is fully done
-      return () => clearTimeout(timer)
+    speakRef.current = (text) => {
+      originalSpeak(text)
     }
-  }, [booted, isSupported, isListening, isSpeaking, startListening])
+  }, [originalSpeak])
+
+  const runActionFallback = useCallback(async (action, label) => {
+    try {
+      const res = await fetch('/api/system/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.detail || 'Action failed')
+      addMessage({ role: 'assistant', content: data.response })
+      addNotification({ type: 'success', text: `${label} opened` })
+      return true
+    } catch {
+      addNotification({ type: 'warning', text: `${label} needs backend connection` })
+      return false
+    }
+  }, [addMessage, addNotification])
+
+  const activateNav = useCallback((label, action, fallbackCommand) => {
+    setActiveNav(label)
+    addNotification({ type: 'info', text: `${label} module activated` })
+
+    if (action) {
+      if (sendAction(action)) return
+      runActionFallback(action, label)
+      return
+    }
+    if (fallbackCommand) {
+      handleCommand(fallbackCommand)
+      return
+    }
+
+    const reply = `${label} module is ready.`
+    addMessage({ role: 'assistant', content: reply })
+  }, [addMessage, addNotification, handleCommand, sendAction, runActionFallback])
+
+  const submitInput = () => {
+    const value = inputText
+    setInputText('')
+    handleCommand(value)
+  }
+
+  const isSettings = activeNav === 'Settings'
 
   return (
     <>
-      {/* Boot screen */}
-      <AnimatePresence>
-        {!booted && <BootScreen onComplete={() => setBooted(true)} />}
-      </AnimatePresence>
+      <AnimatePresence>{!booted && <BootScreen onComplete={() => setBooted(true)} />}</AnimatePresence>
+      <Toaster position="top-center" toastOptions={{ style: { background: '#00111f', color: '#dff7ff', border: '1px solid rgba(0, 212, 255, 0.35)' } }} />
 
-      {/* Toast notifications */}
-      <Toaster position="top-right" toastOptions={{
-        style: {
-          background: 'var(--bg-panel)', color: 'var(--text-primary)',
-          border: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 12,
-        }
-      }} />
-
-      {/* Main HUD */}
-      <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      <div className={`jarvis-shell ${isSettings ? 'settings-mode' : ''}`}>
         <div className="grid-bg" />
-        <div className="vignette" />
         <div className="scan-line" />
+        <div className="vignette" />
+        <div className="corner-frame" />
 
-        {/* Header bar */}
-        <div style={{
-          position: 'relative', zIndex: 10,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '10px 20px', borderBottom: '1px solid var(--border)',
-          background: 'rgba(2,4,8,0.7)', backdropFilter: 'blur(12px)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <motion.div
-              animate={{ textShadow: ['0 0 8px #00d4ff', '0 0 20px #00d4ff', '0 0 8px #00d4ff'] }}
-              transition={{ repeat: Infinity, duration: 3 }}
-              style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 700, color: 'var(--cyan)', letterSpacing: '0.12em' }}
-            >
-              JARVIES 2.0
-            </motion.div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
-              ADVANCED AI ASSISTANT
-            </span>
+        {!isSettings && <header className="topbar">
+          <div className="brand-lockup">
+            <strong>JARVIS AI</strong>
+            <span>v2.1.0</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className={`status-dot ${connected ? '' : 'offline'}`} />
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: connected ? 'var(--green)' : 'var(--red)', letterSpacing: '0.1em' }}>
-                {connected ? 'ONLINE' : 'OFFLINE'}
-              </span>
-            </div>
-            <Volume2 size={14} color="var(--text-dim)" style={{ cursor: 'pointer' }} />
-            <Settings size={14} color="var(--text-dim)" style={{ cursor: 'pointer' }} />
-            <Power size={14} color="var(--red)" style={{ cursor: 'pointer', opacity: 0.5 }} />
-          </div>
-        </div>
-
-        {/* ── Main Grid Layout ── */}
-        <div style={{
-          position: 'relative', zIndex: 5,
-          display: 'grid',
-          gridTemplateColumns: '240px 1fr 220px',
-          gridTemplateRows: '1fr auto',
-          gap: 10, padding: 10,
-          height: 'calc(100vh - 52px)',
-        }}>
-          {/* LEFT: System Status + Notifications */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden' }}>
-            <SystemStatus />
-            <div style={{ flex: 1, overflow: 'hidden' }}>
-              <Notifications />
-            </div>
+          <div className="greeting">
+            <h1>Good Evening, <span>Nitin</span></h1>
+            <p>I'm here. How can I help you today?</p>
           </div>
 
-          {/* CENTER: Conversation + Input */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 0, overflow: 'hidden', borderRadius: 'var(--radius-lg)' }}>
-            {/* Voice orb + conversation */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-              {/* Orb */}
-              <div style={{
-                display: 'flex', justifyContent: 'center', alignItems: 'center',
-                padding: '16px 0 10px', flexShrink: 0,
-              }}>
-                <VoiceOrb onActivate={() => {
-                  if (isSpeaking) {
-                    stopSpeaking()
-                    stopListening()
-                  } else if (isListening) {
-                    stopListening()
-                  } else {
-                    startListening()
-                  }
-                }} />
-              </div>
-              {/* Chat log */}
-              <div style={{ flex: 1, overflow: 'hidden' }}>
-                <ConversationLog />
+          <div className="top-icons">
+            {[Sparkles, Bell, Activity, Settings].map((Icon, i) => (
+              <button key={i} className="icon-chip" onClick={() => activateNav(i === 3 ? 'Settings' : 'Dashboard')}>
+                <Icon size={10} />
+              </button>
+            ))}
+          </div>
+        </header>}
+
+        {isSettings ? (
+          <SettingsView now={now} onNavigate={activateNav} />
+        ) : (
+        <>
+          {activeNav === 'Dashboard' ? (
+          <main className="hud-grid">
+          <section className="left-stack">
+            <SystemOverview />
+            <VoiceInteraction onToggle={toggleListening} />
+            <CodingAssistant />
+          </section>
+
+          <section className="center-stage">
+            <CenterCore onActivate={toggleListening} />
+
+            <div className="jarvis-message hud-panel">
+              <div className="mini-orb" />
+              <JarvisConversationPanel />
+              <div className="mini-wave" />
+              <div className="command-row">
+                <input
+                  className="input"
+                  placeholder="Type a command..."
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && submitInput()}
+                />
+                <button className="send-btn" onClick={submitInput} title="Send command">
+                  <Send size={19} />
+                </button>
               </div>
             </div>
+          </section>
 
-            {/* Input bar */}
-            <div style={{
-              background: 'var(--bg-panel)', borderTop: '1px solid var(--border)',
-              borderRadius: '0 0 var(--radius-lg) var(--radius-lg)',
-            }}>
-              <CommandInput 
-                onSend={handleCommand} 
-                voice={{ isListening, startListening, stopListening, isSupported }}
-              />
+          <section className="right-stack">
+            <FaceRecognition />
+            <Notifications />
+            <ProjectTracking />
+          </section>
+          </main>
+          ) : (
+            <ModuleView activeNav={activeNav} activateNav={activateNav} toggleListening={toggleListening} />
+          )}
+
+        <footer className="dock">
+          <div className="time-cluster">
+            <button className="reactor-button" onClick={() => activateNav('Dashboard')}>
+              <Grid2X2 size={20} />
+            </button>
+            <div>
+              <span>{now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+              <strong>{now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</strong>
             </div>
           </div>
 
-          {/* RIGHT: Task List */}
-          <div style={{ overflow: 'hidden' }}>
-            <TaskList />
+          <nav className="nav-dock">
+            <Nav icon={<Grid2X2 size={18} />} label="Dashboard" active={activeNav === 'Dashboard'} onClick={() => activateNav('Dashboard')} />
+            <Nav icon={<Folder size={18} />} label="Files" active={activeNav === 'Files'} onClick={() => activateNav('Files', 'open_files', 'open file explorer')} />
+            <Nav icon={<Terminal size={18} />} label="Terminal" active={activeNav === 'Terminal'} onClick={() => activateNav('Terminal', 'open_terminal', 'open terminal')} />
+            <Nav icon={<Globe size={18} />} label="Browser" active={activeNav === 'Browser'} onClick={() => activateNav('Browser', 'open_browser', 'open browser')} />
+            <Nav icon={<FileText size={18} />} label="Notes" active={activeNav === 'Notes'} onClick={() => activateNav('Notes', 'open_notes', 'open notepad')} />
+            <Nav icon={<Play size={18} />} label="Media" active={activeNav === 'Media'} onClick={() => activateNav('Media', 'open_media', 'open spotify')} />
+            <Nav icon={<Settings size={18} />} label="Settings" active={activeNav === 'Settings'} onClick={() => activateNav('Settings')} />
+          </nav>
+
+          <div className="service-tag">
+            <Sparkles size={18} />
+            <span>Always at your service,<strong>Nitin.</strong></span>
+            <Heart size={34} fill="currentColor" />
           </div>
-        </div>
+        </footer>
+        </>
+        )}
       </div>
     </>
+  )
+}
+
+function ModuleView({ activeNav, activateNav, toggleListening }) {
+  const { messages } = useJarvisStore()
+  const latest = messages[messages.length - 1]?.content || 'Ready for your command.'
+
+  const moduleMeta = {
+    'AI Assistant': { icon: Bot, title: 'AI Assistant', text: latest },
+    'System Overview': { icon: Gauge, title: 'System Overview', text: 'Live CPU, memory, storage, and battery status.' },
+    Projects: { icon: Folder, title: 'Projects', text: 'Track active Jarvis work and project progress.' },
+    'Files & Data': { icon: Database, title: 'Files & Data', text: 'Open and manage local files through Jarvis.' },
+    Automations: { icon: Monitor, title: 'Automations', text: 'Run system automation and terminal workflows.' },
+    Calendar: { icon: CalendarDays, title: 'Calendar', text: 'Open calendar and reminders.' },
+    'About Jarvis': { icon: Info, title: 'About Jarvis', text: 'Jarvis 2.1.0, local AI powered by Ollama.' },
+  }
+  const meta = moduleMeta[activeNav] || moduleMeta['AI Assistant']
+  const Icon = meta.icon
+
+  return (
+    <main className="module-grid">
+      <section className="module-hero hud-panel">
+        <div className="module-title">
+          <Icon size={26} />
+          <div>
+            <h2>{meta.title}</h2>
+            <p>{meta.text}</p>
+          </div>
+        </div>
+        <div className="module-actions">
+          {activeNav === 'AI Assistant' && <button onClick={toggleListening}>Start Voice</button>}
+          {activeNav === 'Files & Data' && <button onClick={() => activateNav('Files & Data', 'open_files', 'open file explorer')}>Open Files</button>}
+          {activeNav === 'Automations' && <button onClick={() => activateNav('Automations', 'open_terminal', 'open terminal')}>Open Terminal</button>}
+          {activeNav === 'Calendar' && <button onClick={() => activateNav('Calendar', 'open_calendar')}>Open Calendar</button>}
+          <button onClick={() => activateNav('Dashboard')}>Dashboard</button>
+        </div>
+      </section>
+
+      <section className="module-content">
+        {activeNav === 'AI Assistant' && (
+          <>
+            <CenterCore onActivate={toggleListening} />
+            <VoiceInteraction onToggle={toggleListening} />
+          </>
+        )}
+        {activeNav === 'System Overview' && <SystemOverview />}
+        {activeNav === 'Projects' && <ProjectTracking />}
+        {['Files & Data', 'Automations', 'Calendar', 'About Jarvis'].includes(activeNav) && (
+          <div className="hud-panel module-note">
+            <p>{meta.text}</p>
+            <p>Use voice or the action button above for this module.</p>
+          </div>
+        )}
+      </section>
+    </main>
+  )
+}
+
+function Nav({ icon, label, active, onClick }) {
+  return (
+    <button className={`dock-item ${active ? 'active' : ''}`} onClick={onClick} title={label}>
+      {icon}
+      <span>{label}</span>
+    </button>
+  )
+}
+
+function JarvisConversationPanel() {
+  const { messages, interimTranscript, isProcessing } = useJarvisStore()
+  const listRef = useRef(null)
+  const visibleMessages = messages.length > 0
+    ? messages.slice(-12)
+    : [{ id: 'welcome', role: 'assistant', content: "I'm listening, Nitin. Everything we talk about will appear here." }]
+
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages, interimTranscript])
+
+  return (
+    <div className="jarvis-copy conversation-panel">
+      <div className="hud-header inline">JARVIS</div>
+      <div className="conversation-log" ref={listRef}>
+        {visibleMessages.map((message) => (
+          <div className={`conversation-line ${message.role}`} key={message.id}>
+            <span>{message.role === 'user' ? 'YOU' : message.role === 'system' ? 'SYS' : 'JARVIS'}</span>
+            <p>{message.content || (message.role === 'assistant' && isProcessing ? 'Thinking...' : '')}</p>
+          </div>
+        ))}
+        {interimTranscript && (
+          <div className="conversation-line user live">
+            <span>YOU</span>
+            <p>{interimTranscript}</p>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

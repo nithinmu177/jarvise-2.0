@@ -11,11 +11,10 @@ from utils.logger import log
 
 # ── Web Search ────────────────────────────────────────────────────────────────
 
-async def web_search(query: str, num_results: int = 3) -> str:
+async def web_search(query: str, num_results: int = 5) -> str:
     """
-    Perform a web search and return a brief summary.
-    Uses DuckDuckGo Instant Answer API (no API key required).
-    Falls back to a search URL if no good result found.
+    Perform a comprehensive web search and return snippets.
+    Provides Jarvies with 'every knowledge of the world' via live internet access.
     """
     clean_query = re.sub(
         r"\b(search|google|look up|find|what is|who is|tell me about)\b",
@@ -23,46 +22,27 @@ async def web_search(query: str, num_results: int = 3) -> str:
     ).strip()
 
     try:
-        import httpx
-        async with httpx.AsyncClient(timeout=10) as client:
-            # DuckDuckGo Instant Answer API (free, no key)
-            resp = await client.get(
-                "https://api.duckduckgo.com/",
-                params={
-                    "q": clean_query,
-                    "format": "json",
-                    "no_html": "1",
-                    "skip_disambig": "1",
-                }
-            )
-            data = resp.json()
+        from duckduckgo_search import DDGS
+        with DDGS() as ddgs:
+            results = list(ddgs.text(clean_query, max_results=num_results))
+        
+        if not results:
+            return f"I couldn't find any specific information for '{clean_query}'."
 
-        # Try abstract text first
-        abstract = data.get("AbstractText", "").strip()
-        if abstract:
-            source = data.get("AbstractSource", "")
-            log.info(f"[Search] Got abstract for: {clean_query}")
-            return f"{abstract[:400]} (Source: {source})"
-
-        # Try related topics
-        topics = data.get("RelatedTopics", [])
-        if topics:
-            summaries = []
-            for t in topics[:3]:
-                if isinstance(t, dict) and t.get("Text"):
-                    summaries.append(t["Text"][:150])
-            if summaries:
-                return " | ".join(summaries)
-
-        # Fallback message
-        return (
-            f"I found results for '{clean_query}'. "
-            f"Search URL: https://duckduckgo.com/?q={clean_query.replace(' ', '+')}"
-        )
+        snippets = []
+        for r in results:
+            title = r.get("title", "No Title")
+            snippet = r.get("body", "")
+            if snippet:
+                snippets.append(f"[{title}] {snippet}")
+        
+        knowledge = "\n".join(snippets)
+        log.info(f"[Search] Found {len(results)} results for: {clean_query}")
+        return f"Real-time Search Results for '{clean_query}':\n\n{knowledge[:2000]}"
 
     except Exception as e:
         log.warning(f"[Search] Web search error: {e}")
-        return f"Could not complete search: {e}"
+        return f"Could not complete search for '{clean_query}': {e}"
 
 
 # ── File Analysis ──────────────────────────────────────────────────────────────

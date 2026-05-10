@@ -38,6 +38,10 @@ class ExecutionEngine:
         from modules.file_ops import create_file, delete_file, search_files, open_file
         from modules.code_engine import generate_code, run_code_snippet
         from modules.data_analysis import web_search
+        from modules.desktop_control import (
+            analyze_screen, confirm_send, keyboard_control, mouse_control,
+            open_whatsapp_draft, read_screen, security_report,
+        )
 
         self._handlers = {
             "speak": self._wrap(speak, "text"),
@@ -54,6 +58,13 @@ class ExecutionEngine:
             "generate_code": self._wrap(generate_code, "prompt"),
             "run_code": self._wrap(run_code_snippet, "query"),
             "web_search": self._wrap(web_search, "query"),
+            "read_screen": self._wrap(read_screen, "query"),
+            "analyze_screen": self._wrap(analyze_screen, "query"),
+            "mouse_control": self._wrap(mouse_control, "query"),
+            "keyboard_control": self._wrap(keyboard_control, "query"),
+            "whatsapp_draft": self._wrap(open_whatsapp_draft, "query"),
+            "confirm_send": self._wrap(confirm_send, "query"),
+            "security_report": self._wrap(security_report, "query"),
             "llm_chat": self._llm_handler,
         }
 

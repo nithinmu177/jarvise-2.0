@@ -1,60 +1,100 @@
 """
-face_recognition_module.py — Jarvies Face Recognition Security
-Uses OpenCV + DeepFace to verify the authorized user via webcam.
-Enrolls owner face on first run, then authenticates on each session start.
+face_auth.py - Jarvies face recognition security.
+
+The preferred verifier is DeepFace when installed. On this machine-friendly
+path, Jarvies also has an OpenCV-only fallback so the owner lock can still run
+without TensorFlow/DeepFace.
 """
 
-import os
+import json
+import shutil
 import time
-import threading
 from pathlib import Path
 from typing import Optional, Tuple
+
 from utils.logger import log
 
 
 class FaceAuth:
-    """
-    Face authentication using DeepFace (built on top of OpenCV).
-    - Enroll: captures owner face photos from webcam
-    - Verify: compares live webcam frame to enrolled face
-    """
-
-    ENROLL_SAMPLES = 5          # Number of face captures during enrollment
-    VERIFY_THRESHOLD = 0.6      # Cosine similarity threshold
-    MODEL = "VGG-Face"          # DeepFace model: VGG-Face | Facenet | ArcFace
+    ENROLL_SAMPLES = 5
+    MODEL = "VGG-Face"
 
     def __init__(self, face_data_path: Path):
         self.face_data_path = face_data_path
         self.face_data_path.mkdir(parents=True, exist_ok=True)
         self._authorized = False
+        self._last_emotion = "neutral"
+        self._trusted_user = "Nitin"
         self._cv2 = None
         self._deepface = None
+        self._load_metadata()
         self._load_libs()
 
+    @property
+    def _metadata_path(self) -> Path:
+        return self.face_data_path / "owner.json"
+
+    def _load_metadata(self):
+        try:
+            if self._metadata_path.exists():
+                data = json.loads(self._metadata_path.read_text(encoding="utf-8"))
+                self._trusted_user = str(data.get("trusted_user") or "Nitin")
+        except Exception as e:
+            log.warning(f"[FaceAuth] Could not load face metadata: {e}")
+
+    def _save_metadata(self):
+        data = {
+            "trusted_user": self._trusted_user,
+            "updated_at": int(time.time()),
+        }
+        self._metadata_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
     def _load_libs(self):
-        """Lazy-load heavy libraries."""
         try:
             import cv2
             self._cv2 = cv2
         except ImportError:
             log.warning("[FaceAuth] opencv-python not installed.")
+
         try:
             from deepface import DeepFace
             self._deepface = DeepFace
         except ImportError:
-            log.warning("[FaceAuth] deepface not installed.")
+            log.warning("[FaceAuth] deepface not installed; using OpenCV fallback.")
 
     @property
     def is_enrolled(self) -> bool:
-        """Check if owner face is enrolled."""
-        imgs = list(self.face_data_path.glob("owner_*.jpg"))
-        return len(imgs) >= self.ENROLL_SAMPLES
+        return len(list(self.face_data_path.glob("owner_*.jpg"))) >= 1
+
+    @property
+    def owner_image_path(self) -> Optional[Path]:
+        imgs = sorted(self.face_data_path.glob("owner_*.jpg"))
+        return imgs[0] if imgs else None
+
+    @property
+    def trusted_user(self) -> str:
+        return self._trusted_user
+
+    def enroll_from_upload(
+        self,
+        source_path: Path,
+        owner_name: str = "owner",
+        trusted_user: str = "Nitin",
+        authorize: bool = True,
+    ) -> bool:
+        self.face_data_path.mkdir(parents=True, exist_ok=True)
+        for old_img in self.face_data_path.glob(f"{owner_name}_*.jpg"):
+            old_img.unlink(missing_ok=True)
+
+        target = self.face_data_path / f"{owner_name}_0.jpg"
+        shutil.copyfile(source_path, target)
+        self._trusted_user = trusted_user.strip()[:50] or "Nitin"
+        self._authorized = bool(authorize)
+        self._save_metadata()
+        log.success(f"[FaceAuth] Trusted face handed over to {self._trusted_user}: {target}")
+        return target.exists()
 
     def enroll(self, owner_name: str = "owner") -> bool:
-        """
-        Capture webcam frames and save as enrollment images.
-        Returns True if enrollment succeeded.
-        """
         if not self._cv2:
             log.error("[FaceAuth] OpenCV not available for enrollment.")
             return False
@@ -65,7 +105,6 @@ class FaceAuth:
             log.error("[FaceAuth] Cannot open webcam.")
             return False
 
-        log.info(f"[FaceAuth] Starting enrollment for {owner_name}. Look at the camera...")
         face_cascade = cv2.CascadeClassifier(
             cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
         )
@@ -79,42 +118,95 @@ class FaceAuth:
             faces = face_cascade.detectMultiScale(gray, 1.3, 5)
 
             for (x, y, w, h) in faces:
-                face_img = frame[y:y+h, x:x+w]
+                face_img = frame[y:y + h, x:x + w]
                 path = self.face_data_path / f"{owner_name}_{count}.jpg"
                 cv2.imwrite(str(path), face_img)
                 count += 1
-                log.info(f"[FaceAuth] Captured sample {count}/{self.ENROLL_SAMPLES}")
                 time.sleep(0.5)
                 break
 
         cap.release()
-        log.success(f"[FaceAuth] Enrollment complete: {count} samples saved.")
         return count >= self.ENROLL_SAMPLES
 
-    def verify(self, timeout: int = 10) -> Tuple[bool, str]:
-        """
-        Capture a webcam frame and verify against enrolled face.
-        Returns (authorized: bool, message: str).
-        """
-        if not self.is_enrolled:
-            log.warning("[FaceAuth] No enrolled face. Bypassing authentication.")
-            return True, "No enrollment — access granted (enroll first)."
-
-        if not self._cv2 or not self._deepface:
-            log.warning("[FaceAuth] Libraries unavailable — bypassing auth.")
-            return True, "Face auth libraries unavailable — access granted."
+    def _extract_face(self, image):
+        if not self._cv2 or image is None:
+            return image
 
         cv2 = self._cv2
-        DeepFace = self._deepface
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        face_cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
+        faces = face_cascade.detectMultiScale(gray, 1.2, 5)
+        if len(faces) == 0:
+            return image
 
+        x, y, w, h = max(faces, key=lambda box: box[2] * box[3])
+        pad = int(max(w, h) * 0.18)
+        y1, y2 = max(0, y - pad), min(image.shape[0], y + h + pad)
+        x1, x2 = max(0, x - pad), min(image.shape[1], x + w + pad)
+        return image[y1:y2, x1:x2]
+
+    def _opencv_verify(self, captured_path: Path, enrolled_paths) -> Tuple[bool, str]:
+        if not self._cv2:
+            return False, "OpenCV unavailable. Access denied."
+
+        cv2 = self._cv2
+        live = cv2.imread(str(captured_path))
+        if live is None:
+            return False, "Could not read webcam frame."
+
+        live_face = self._extract_face(live)
+        live_gray = cv2.cvtColor(live_face, cv2.COLOR_BGR2GRAY)
+        live_gray = cv2.equalizeHist(cv2.resize(live_gray, (160, 160)))
+        live_hist = cv2.calcHist([live_gray], [0], None, [64], [0, 256])
+        cv2.normalize(live_hist, live_hist)
+
+        best_score = 0.0
+        for enrolled_img in enrolled_paths:
+            owner = cv2.imread(str(enrolled_img))
+            if owner is None:
+                continue
+
+            owner_face = self._extract_face(owner)
+            owner_gray = cv2.cvtColor(owner_face, cv2.COLOR_BGR2GRAY)
+            owner_gray = cv2.equalizeHist(cv2.resize(owner_gray, (160, 160)))
+            owner_hist = cv2.calcHist([owner_gray], [0], None, [64], [0, 256])
+            cv2.normalize(owner_hist, owner_hist)
+
+            hist_score = max(0.0, cv2.compareHist(live_hist, owner_hist, cv2.HISTCMP_CORREL))
+            template_score = max(0.0, float(cv2.matchTemplate(live_gray, owner_gray, cv2.TM_CCOEFF_NORMED)[0][0]))
+            best_score = max(best_score, (hist_score * 0.45) + (template_score * 0.55))
+
+        if best_score >= 0.42:
+            self._authorized = True
+            return True, f"Identity verified. Match {best_score * 100:.1f}%."
+
+        self._authorized = False
+        return False, f"Face not recognized. Best match {best_score * 100:.1f}%."
+
+    def verify(self, timeout: int = 3) -> Tuple[bool, str]:
+        if not self.is_enrolled:
+            self._authorized = False
+            return False, "No owner face enrolled. Add Nitin's face first."
+
+        if self._authorized:
+            return True, f"Trusted face already active for {self._trusted_user}."
+
+        if not self._cv2:
+            self._authorized = False
+            return False, "Camera recognition is unavailable. Use the face handover password to grant access."
+
+        cv2 = self._cv2
         cap = cv2.VideoCapture(0)
         if not cap.isOpened():
-            return True, "Webcam unavailable — access granted."
+            self._authorized = False
+            return False, "Webcam unavailable. Access denied."
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
-        log.info("[FaceAuth] Verifying identity...")
-        start = time.time()
         captured_path = self.face_data_path / "_verify_frame.jpg"
-
+        start = time.time()
         while time.time() - start < timeout:
             ret, frame = cap.read()
             if ret:
@@ -123,77 +215,69 @@ class FaceAuth:
         cap.release()
 
         if not captured_path.exists():
+            self._authorized = False
             return False, "Could not capture frame for verification."
 
-        # Get all enrolled images
         enrolled = list(self.face_data_path.glob("owner_*.jpg"))
         if not enrolled:
-            return True, "No enrollment found — access granted."
+            self._authorized = False
+            return False, "No enrollment found. Access denied."
 
         try:
+            if not self._deepface:
+                return self._opencv_verify(captured_path, enrolled)
+
             for enrolled_img in enrolled:
-                result = DeepFace.verify(
+                result = self._deepface.verify(
                     img1_path=str(captured_path),
                     img2_path=str(enrolled_img),
                     model_name=self.MODEL,
                     enforce_detection=False,
                 )
                 if result.get("verified"):
-                    log.success("[FaceAuth] Identity verified ✓")
                     self._authorized = True
                     return True, "Identity verified. Welcome back."
 
-            log.warning("[FaceAuth] Face not recognized.")
+            self._authorized = False
             return False, "Face not recognized. Access denied."
-
         except Exception as e:
+            self._authorized = False
             log.error(f"[FaceAuth] Verification error: {e}")
-            return True, f"Verification error — access granted: {e}"
+            return False, f"Verification error. Access denied: {e}"
         finally:
-            if captured_path.exists():
-                captured_path.unlink()
+            captured_path.unlink(missing_ok=True)
 
     def analyze_emotion(self) -> str:
-        """
-        Capture a frame and analyze the user's current emotion.
-        Returns the dominant emotion (e.g., 'happy', 'neutral', 'angry').
-        """
         if not self._cv2 or not self._deepface:
             return "neutral"
 
         cv2 = self._cv2
-        DeepFace = self._deepface
-
         cap = cv2.VideoCapture(0)
         if not cap.isOpened():
             return "neutral"
 
         ret, frame = cap.read()
         cap.release()
-
         if not ret:
             return "neutral"
 
         try:
-            # DeepFace.analyze returns a list of dictionaries (one per face)
-            results = DeepFace.analyze(
+            results = self._deepface.analyze(
                 img_path=frame,
-                actions=['emotion'],
+                actions=["emotion"],
                 enforce_detection=False,
-                silent=True
+                silent=True,
             )
             if results:
-                emotion = results[0]['dominant_emotion']
-                log.info(f"[FaceAuth] Detected emotion: {emotion}")
-                return emotion
+                return results[0]["dominant_emotion"]
         except Exception as e:
             log.error(f"[FaceAuth] Emotion analysis error: {e}")
 
         return "neutral"
 
 
-# Singleton
 _face_auth: Optional[FaceAuth] = None
+
 
 def get_face_auth() -> FaceAuth:
     global _face_auth

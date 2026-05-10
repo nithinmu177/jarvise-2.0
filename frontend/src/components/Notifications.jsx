@@ -1,98 +1,57 @@
 /**
- * Notifications.jsx — Slide-in notification toasts panel
+ * Notifications.jsx — Right HUD Panel
+ * Real-time system updates
  */
 import { motion, AnimatePresence } from 'framer-motion'
-import { Bell, CheckCircle, AlertTriangle, Info, X } from 'lucide-react'
+import { Bell, Code, Database, RefreshCcw, Clock } from 'lucide-react'
 import useJarvisStore from '../store/jarvisStore'
 
-const TYPE_CONFIG = {
-  success: { color: 'var(--green)',  bg: 'rgba(0,255,136,0.06)',  border: 'rgba(0,255,136,0.18)',  Icon: CheckCircle },
-  warning: { color: 'var(--orange)', bg: 'rgba(255,107,53,0.06)', border: 'rgba(255,107,53,0.18)', Icon: AlertTriangle },
-  error:   { color: 'var(--red)',    bg: 'rgba(255,51,102,0.06)', border: 'rgba(255,51,102,0.18)', Icon: X },
-  info:    { color: 'var(--cyan)',   bg: 'rgba(0,212,255,0.05)',  border: 'rgba(0,212,255,0.15)', Icon: Info },
-}
-
-function NotifItem({ notif, onDismiss }) {
-  const { color, bg, border, Icon } = TYPE_CONFIG[notif.type] || TYPE_CONFIG.info
-  return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: 30, height: 0 }}
-      animate={{ opacity: 1, x: 0, height: 'auto' }}
-      exit={{ opacity: 0, x: 30, height: 0 }}
-      transition={{ duration: 0.25 }}
-      style={{
-        display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px',
-        background: bg, border: `1px solid ${border}`, borderRadius: 'var(--radius-sm)',
-        marginBottom: 5, overflow: 'hidden',
-      }}
-    >
-      <Icon size={11} color={color} style={{ flexShrink: 0, marginTop: 2 }} />
-      <div style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-primary)', lineHeight: 1.4 }}>
-        {notif.text}
-      </div>
-      <button onClick={() => onDismiss(notif.id)}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-dim)', padding: 0, flexShrink: 0 }}>
-        <X size={10} />
-      </button>
-    </motion.div>
-  )
-}
-
 export default function Notifications() {
-  const { notifications, addNotification } = useJarvisStore()
+  const { notifications } = useJarvisStore()
 
-  const dismiss = (id) => {
-    useJarvisStore.setState((s) => ({
-      notifications: s.notifications.filter((n) => n.id !== id),
-    }))
-  }
+  const mockNotifications = [
+    { type: 'code', text: 'Project Update: AI Assistant v1.3.0 is now live', time: '2m ago', icon: <Code size={14}/> },
+    { type: 'system', text: 'System Update: All modules are up to date', time: '15m ago', icon: <RefreshCcw size={14}/> },
+    { type: 'task', text: 'Meeting Reminder: Project discussion at 7:00 PM', time: '1h ago', icon: <Clock size={14}/> },
+    { type: 'backup', text: 'Backup Completed: Files backed up successfully', time: '2h ago', icon: <Database size={14}/> },
+  ]
+
+  const list = notifications.length > 0 ? notifications : mockNotifications
 
   return (
-    <div className="panel panel-accent" style={{ padding: '14px', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
-        <Bell size={12} color="var(--cyan)" />
-        <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, letterSpacing: '0.15em', color: 'var(--text-secondary)' }}>
-          NOTIFICATIONS
-        </span>
-        {notifications.length > 0 && (
-          <div style={{
-            marginLeft: 'auto', background: 'var(--cyan)', color: '#000',
-            borderRadius: 10, fontSize: 9, fontFamily: 'var(--font-display)',
-            padding: '1px 6px', fontWeight: 700,
-          }}>
-            {notifications.length}
-          </div>
-        )}
+    <div className="hud-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div className="hud-header">
+        <span>Notifications</span>
+        <span style={{ fontSize: 9, cursor: 'pointer', opacity: 0.7 }}>Mark all as read</span>
       </div>
 
-      {/* List */}
-      <div style={{ flex: 1, overflowY: 'auto' }}>
-        <AnimatePresence>
-          {notifications.length === 0 ? (
-            <div style={{ opacity: 0.3, textAlign: 'center', paddingTop: 20 }}>
-              <Bell size={20} color="var(--text-dim)" />
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', marginTop: 6 }}>
-                No notifications
+      <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <AnimatePresence initial={false}>
+          {list.map((n, i) => (
+            <motion.div
+              key={n.id || i}
+              initial={{ x: 20, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              style={{
+                display: 'flex', gap: 12, padding: '10px',
+                background: 'rgba(0,119,255,0.05)', borderRadius: 4,
+                borderLeft: '2px solid var(--blue)'
+              }}
+            >
+              <div style={{ 
+                width: 24, height: 24, borderRadius: '50%', background: 'var(--blue-dim)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--blue)'
+              }}>
+                {n.icon || <Bell size={12}/>}
               </div>
-            </div>
-          ) : (
-            notifications.map((n) => (
-              <NotifItem key={n.id} notif={n} onDismiss={dismiss} />
-            ))
-          )}
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 10, color: 'var(--text-primary)', lineHeight: 1.4 }}>{n.text}</div>
+                <div style={{ fontSize: 8, color: 'var(--text-dim)', marginTop: 4 }}>{n.time || 'Just now'}</div>
+              </div>
+            </motion.div>
+          ))}
         </AnimatePresence>
       </div>
-
-      {/* Clear all */}
-      {notifications.length > 2 && (
-        <button
-          onClick={() => useJarvisStore.setState({ notifications: [] })}
-          className="btn" style={{ width: '100%', marginTop: 8, fontSize: 9, padding: '6px 0' }}>
-          CLEAR ALL
-        </button>
-      )}
     </div>
   )
 }

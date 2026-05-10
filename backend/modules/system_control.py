@@ -27,6 +27,8 @@ APP_MAP = {
     "powerpoint": "powerpnt.exe",
     "vlc": "vlc.exe",
     "spotify": "spotify.exe",
+    "whatsapp": "whatsapp:",
+    "whats app": "whatsapp:",
     "vscode": "code.exe",
     "vs code": "code.exe",
     "visual studio code": "code.exe",
@@ -37,6 +39,10 @@ APP_MAP = {
     "paint": "mspaint.exe",
     "task manager": "taskmgr.exe",
     "settings": "ms-settings:",
+    "windows settings": "ms-settings:",
+    "camera": "microsoft.windows.camera:",
+    "calendar": "outlookcal:",
+    "windows calendar": "outlookcal:",
 }
 
 
@@ -55,10 +61,7 @@ def open_app(query: str) -> str:
 
     if exe:
         try:
-            if exe.startswith("ms-"):
-                subprocess.Popen(["start", exe], shell=True)
-            else:
-                subprocess.Popen([exe], shell=True)
+            subprocess.Popen(f'start "" "{exe}"', shell=True)
             log.info(f"[System] Opened: {exe}")
             return f"Opened {name}."
         except Exception as e:

@@ -1,5 +1,6 @@
 # Python
 backend/venv/
+__pycache__/
 backend/__pycache__/
 backend/**/__pycache__/
 backend/*.pyc
@@ -7,10 +8,13 @@ backend/data/
 backend/logs/
 *.egg-info/
 .env
+backend/.env
+backend-node/.env
 
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+backend-node/node_modules/
 
 # OS
 .DS_Store

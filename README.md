@@ -19,6 +19,48 @@ start_all.bat
 
 ---
 
+## Windows Desktop Voice Control
+
+For the full desktop assistant experience, use:
+
+```bash
+start_jarvies_desktop.bat
+```
+
+This starts the backend, starts the React frontend, opens Jarvies in a desktop-style app window, and starts the voice listener.
+
+To make Jarvies listen after Windows login, run:
+
+```bash
+install_startup.bat
+```
+
+To add desktop shortcuts named `Jarvies 2.0`, `Jarvies AI Desktop`, and `Daddy's Home - Jarvies`, run:
+
+```bash
+install_desktop_shortcut.bat
+```
+
+After that, when the laptop starts and you sign in, the Jarvies desktop UI opens and the voice listener starts automatically. Say:
+
+```text
+open daddy's home
+```
+
+Jarvies will start the backend/frontend if needed and open `http://localhost:5173` in your browser, even if the browser was closed. To remove the startup entry, run `uninstall_startup.bat`.
+
+The desktop app can:
+
+- Open apps: "open Chrome", "open settings", "open notepad"
+- Open Jarvies home: "open daddy's home"
+- Navigate: "click 500 300", "scroll down", "press enter", "hotkey control c"
+- Type: "type hello world"
+- Capture or scan: "take screenshot", "read screen"
+
+Screen reading uses OCR when `pytesseract` and Tesseract OCR are installed. Without OCR, it still captures the screen image to `Pictures\Jarvies`.
+
+---
+
 ## 🧠 Architecture
 
 ```

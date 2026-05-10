@@ -51,7 +51,8 @@ pip install fastapi==0.111.0 uvicorn[standard]==0.29.0 websockets==12.0 python-m
 pip install python-dotenv==1.0.1 pydantic==2.7.1 httpx==0.27.0 aiofiles==23.2.1 --quiet
 pip install loguru==0.7.2 rich==13.7.1 --quiet
 pip install psutil==5.9.8 pyautogui==0.9.54 --quiet
-pip install SpeechRecognition==3.10.4 pyttsx3==2.90 --quiet
+pip install SpeechRecognition==3.10.4 pyttsx3==2.90 sounddevice==0.5.1 standard-aifc==3.13.0 standard-chunk==3.13.0 audioop-lts==0.2.1 --quiet
+pip install pytesseract==0.3.13 --quiet
 pip install openai==1.30.1 --quiet
 
 echo.
@@ -61,12 +62,12 @@ pip install sentence-transformers==2.7.0 --quiet
 
 echo.
 echo [..] Installing face recognition packages (OpenCV + DeepFace)...
-pip install opencv-python==4.9.0.80 --quiet
+pip install opencv-python==4.12.0.88 --quiet
 pip install deepface==0.0.93 --quiet
 
 echo.
 echo [..] Installing remaining packages...
-pip install pandas==2.2.2 numpy==1.26.4 --quiet
+pip install pandas==2.2.2 numpy==2.2.6 --quiet
 pip install pywin32==306 --quiet
 pip install send2trash --quiet
 

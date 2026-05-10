@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-with-backend.cjs",
+    "dev:ui": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },

@@ -71,10 +71,17 @@ class TaskPlanner:
         # Voice output
         (r"\b(say|tell me|speak|announce)\b", "speak"),
         # System
-        (r"\b(open|launch|start)\b.*(app|application|program|\w+\.exe)", "open_app"),
+        (r"\b(open|launch|start)\b.*\b(chrome|browser|edge|firefox|whatsapp|notepad|calculator|settings|camera|calendar|spotify|vscode|vs code|terminal|cmd|powershell|paint|task manager|explorer|file explorer)\b", "open_app"),
         (r"\b(close|kill|quit|exit)\b", "close_app"),
         (r"\b(volume|mute|unmute|louder|quieter)\b", "system_volume"),
         (r"\b(screenshot|capture screen)\b", "take_screenshot"),
+        (r"\b(read|scan)\b.*\b(screen|page)\b|\bwhat is on my screen\b", "read_screen"),
+        (r"\b(analyze|analyse|explain)\b.*\b(screen|page)\b", "analyze_screen"),
+        (r"\b(mouse|click|right click|double click|scroll)\b", "mouse_control"),
+        (r"\b(type|write|press|hotkey)\b", "keyboard_control"),
+        (r"\bwhatsapp\b.*\b(send|message|draft|open)\b", "whatsapp_draft"),
+        (r"\bconfirm send\b", "confirm_send"),
+        (r"\b(hacker|firewall|virus|malware|defender|security|block attacker)\b", "security_report"),
         (r"\b(shutdown|restart|sleep|hibernate)\b", "system_power"),
         # Files
         (r"\b(create|make|new)\b.*(file|folder|directory)", "create_file"),
@@ -85,7 +92,7 @@ class TaskPlanner:
         (r"\b(write|generate|create)\b.*(code|script|program|function)", "generate_code"),
         (r"\b(run|execute|test)\b.*(code|script|file)", "run_code"),
         # Web
-        (r"\b(search|google|look up|find)\b", "web_search"),
+        (r"\b(search|google|look up|find|who is|what is|where is|when did|tell me about|news|info on)\b", "web_search"),
         (r"\b(open|go to|visit|browse)\b.*(website|url|http|www)", "open_browser"),
         # Info
         (r"\b(time|date|day|today)\b", "get_time"),
@@ -146,6 +153,34 @@ class TaskPlanner:
             "take_screenshot": [
                 TaskStep(1, "take_screenshot", {}, "Capture screen"),
                 TaskStep(2, "speak", {"text": "Screenshot saved."}, "Confirm"),
+            ],
+            "read_screen": [
+                TaskStep(1, "read_screen", {"query": text}, "Read screen text"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Report screen text"),
+            ],
+            "analyze_screen": [
+                TaskStep(1, "analyze_screen", {"query": text}, "Analyze current screen"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Explain screen"),
+            ],
+            "mouse_control": [
+                TaskStep(1, "mouse_control", {"query": text}, "Control mouse"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Confirm mouse action"),
+            ],
+            "keyboard_control": [
+                TaskStep(1, "keyboard_control", {"query": text}, "Control keyboard"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Confirm keyboard action"),
+            ],
+            "whatsapp_draft": [
+                TaskStep(1, "whatsapp_draft", {"query": text}, "Open WhatsApp and draft message"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Ask before sending"),
+            ],
+            "confirm_send": [
+                TaskStep(1, "confirm_send", {"query": text}, "Send approved message"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Confirm send"),
+            ],
+            "security_report": [
+                TaskStep(1, "security_report", {"query": text}, "Check defensive security status"),
+                TaskStep(2, "speak", {"text": "__result__"}, "Report security status"),
             ],
             "create_file": [
                 TaskStep(1, "create_file", {"query": text}, "Create file or folder"),

@@ -38,6 +38,10 @@ async def lifespan(app: FastAPI):
     executor.set_broadcast(manager.broadcast)
     log.info("[Boot] Executor wired to WebSocket manager.")
 
+    from modules.api_keys import init_api_keys
+    init_api_keys()
+    log.info("[Boot] Custom API key system initialized.")
+
     # Optional: Face auth check on startup
     if settings.FACE_AUTH_ENABLED:
         from modules.face_auth import get_face_auth
@@ -47,8 +51,9 @@ async def lifespan(app: FastAPI):
         else:
             log.info("[Boot] Face auth enabled and owner enrolled.")
 
-    # Greet on startup
-    speak("Jarvies 2.0 online. All systems operational.")
+    # Stay silent until the owner is verified when face auth is enabled.
+    if not settings.FACE_AUTH_ENABLED:
+        speak("Jarvies 2.0 online. All systems operational.")
     log.info("[Boot] >> Server ready.")
 
     yield

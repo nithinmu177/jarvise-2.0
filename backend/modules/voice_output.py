@@ -65,6 +65,10 @@ def _worker():
 def start_tts():
     """Start the TTS background worker."""
     global _worker_thread
+    from config import settings
+    if not settings.TTS_ENABLED:
+        log.info("[TTS] Disabled. Set TTS_ENABLED=true to enable spoken replies.")
+        return
     _init_engine()
     _worker_thread = threading.Thread(target=_worker, daemon=True)
     _worker_thread.start()
@@ -73,6 +77,9 @@ def start_tts():
 
 def speak(text: str):
     """Queue text for speech output (non-blocking)."""
+    from config import settings
+    if not settings.TTS_ENABLED:
+        return
     if not text or not text.strip():
         return
     # Clean markdown artifacts from spoken text
